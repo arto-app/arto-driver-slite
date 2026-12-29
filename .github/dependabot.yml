@@ -12,6 +12,10 @@ updates:
       default-days: 7
     commit-message:
       prefix: deps
+    ignore:
+      # Moved by hand: the tag decides which protocol version the manifest
+      # declares (see AGENTS.md).
+      - dependency-name: arto-driver
 
   - package-ecosystem: github-actions
     directory: /
