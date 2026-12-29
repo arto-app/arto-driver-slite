@@ -1,0 +1,116 @@
+name: Build
+
+# Everything a release attaches: the executable for each system and the
+# manifest that names them. CI calls it with a placeholder version and the
+# release with its tag, so a pull request runs all that a release will.
+# Every job starts without a cache: what comes out may be released, and
+# nothing a pull request wrote may reach that.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to build as; a leading "v" is dropped
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  native:
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04 links against an older glibc, so the executable runs on
+          # more distributions.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+    # rustup, not Nix, so an executable never refers into /nix/store.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: perl scripts/stamp-version.pl "${VERSION#v}"
+      - run: just dist "$TARGET"
+      - name: Start it
+        run: |
+          executable=(dist/arto-driver-slite-"$TARGET"*)
+          "./${executable[0]}" --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: executable-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  # On Linux, as hosted macOS runners are scarce.
+  macos:
+    name: build (aarch64-apple-darwin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - uses: nicknovitski/nix-develop@v1
+        with:
+          arguments: .#cross
+      - run: perl scripts/stamp-version.pl "${VERSION#v}"
+      - run: just dist aarch64-apple-darwin
+      # The linker comes from Nix, and a library it had taken from there would
+      # be missing on every Mac.
+      - name: Check that it needs only what macOS has
+        run: |
+          libraries="$(llvm-otool -L dist/arto-driver-slite-aarch64-apple-darwin | tail -n +2)"
+          echo "$libraries"
+          [ -n "$libraries" ]
+          ! grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/)' <<<"$libraries"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: executable-aarch64-apple-darwin
+          path: dist/*
+          if-no-files-found: error
+
+  # One job writes the manifest, from exactly the bytes that get attached. It
+  # refuses an executable of the wrong system and an unsigned macOS one.
+  manifest:
+    needs: [native, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: executable-*
+          path: dist
+          merge-multiple: true
+      - run: just manifest "$VERSION"
+      - run: cat dist/arto-extension.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: dist/*
+          if-no-files-found: error

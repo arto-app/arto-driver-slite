@@ -125,6 +125,7 @@
             pkgs.mkShell {
               packages = [
                 (rust.override { targets = [ "aarch64-apple-darwin" ]; })
+                llvm.llvm # `llvm-otool`, which the build workflow checks with
                 pkgs.just
               ];
               CC_aarch64_apple_darwin = clang;

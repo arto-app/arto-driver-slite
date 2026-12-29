@@ -40,18 +40,14 @@ workflows:
     zizmor --offline --min-severity low .github
 
 # Build the executable for a target and put it in dist/ under its asset name.
-[script("bash")]
-dist target:
-    set -euo pipefail
-    cargo build --release --locked --target "{{ target }}" -p arto-driver-slite
-    suffix=""
-    case "{{ target }}" in *-windows-*) suffix=".exe" ;; esac
+dist target suffix=(if target =~ "-windows-" { ".exe" } else { "" }):
+    cargo build --release --locked --target {{ target }} -p arto-driver-slite
     mkdir -p dist
-    cp "target/{{ target }}/release/arto-driver-slite$suffix" "dist/arto-driver-slite-{{ target }}$suffix"
+    cp target/{{ target }}/release/arto-driver-slite{{ suffix }} dist/arto-driver-slite-{{ target }}{{ suffix }}
 
 # Write dist/arto-extension.json from the five executables in dist/.
 manifest version:
-    cargo run --locked -p xtask -- manifest "{{ version }}" dist
+    cargo run --locked -p xtask -- manifest {{ version }} dist
 
 # Everything CI runs, but for `e2e` and `workflows`, which it runs beside this.
 ci: fmt-check lint test stamp-check
