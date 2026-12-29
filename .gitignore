@@ -1,0 +1,7 @@
+/target
+/.envrc
+.direnv/
+result
+/.claude/worktrees/
+/dist/
+/target-*/
