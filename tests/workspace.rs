@@ -349,7 +349,8 @@ fn a_page_keeps_its_prose_and_exposes_subdocuments_as_compact_links() {
     let text = client.read("n1").unwrap().text;
 
     assert!(text.contains("[the roadmap](n2.md)"));
-    assert!(text.contains("class=\"slite-child-link\""), "{text}");
+    assert!(text.contains("<nav class=\"source-children\">"), "{text}");
+    assert!(text.contains("class=\"source-child-link\""), "{text}");
     assert!(text.contains("href=\"child.md\""), "{text}");
     assert!(text.contains("Setup &amp; usage"), "{text}");
     assert_eq!(

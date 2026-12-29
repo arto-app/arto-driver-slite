@@ -53,17 +53,17 @@ fn table(notes: &[Note]) -> String {
 }
 
 fn capsules(notes: &[Note]) -> String {
-    let mut out = String::from("<nav class=\"slite-children\">\n");
+    let mut out = String::from("<nav class=\"source-children\">\n");
     for note in notes {
         let title = escaped(&note.title, false);
         if is_id(&note.id) {
             out.push_str(&format!(
-                "<a class=\"slite-child-link\" href=\"{}.md\">{title}</a>\n",
+                "<a class=\"source-child-link\" href=\"{}.md\">{title}</a>\n",
                 note.id
             ));
         } else {
             out.push_str(&format!(
-                "<span class=\"slite-child-link\">{title}</span>\n"
+                "<span class=\"source-child-link\">{title}</span>\n"
             ));
         }
     }
