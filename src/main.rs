@@ -11,9 +11,8 @@ fn main() {
         println!(
             "arto-driver-slite: brings a Slite workspace into Arto.\n\n\
              Arto starts it for a mount and talks to it over standard input and output;\n\
-             it is not run by hand. Configure a mount in Arto's config.json with\n\
-             \"command\": [\"arto-driver-slite\"] and, under \"settings\", an \"apiKeyCommand\"\n\
-             that prints a Slite API key (or set SLITE_API_KEY)."
+             it is not run by hand. Add arto-app/arto-driver-slite as an extension in\n\
+             Arto's preferences."
         );
         return;
     }

@@ -23,12 +23,15 @@ const MAX_SEARCH_PAGES: u32 = 100;
 /// Pages of children read under one note at most, fifty to a page.
 const MAX_CHILD_PAGES: usize = 200;
 
-#[derive(Debug, Default, Deserialize)]
+// Not `Debug`: it may hold the API key.
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Settings {
     /// A command that prints the API key, such as one reading it from the
-    /// system's credential store. `SLITE_API_KEY` is read when there is none.
+    /// system's credential store.
     api_key_command: Vec<String>,
+    /// The API key itself, which Arto adds from the system's credential store.
+    api_key: Option<String>,
     /// How often to ask Slite what changed; `0` never does.
     poll_seconds: Option<u64>,
     api_url: Option<String>,
@@ -65,7 +68,6 @@ fn lock(known: &Shared) -> MutexGuard<'_, Known> {
 }
 
 pub struct SliteDriver {
-    key: Option<String>,
     /// What to ask instead of Slite itself, whatever `initialize` is given.
     given: Option<Arc<dyn Api>>,
     /// What is asked, once Slite has accepted it.
@@ -79,7 +81,6 @@ impl SliteDriver {
     /// A driver that signs in with what `initialize` is given.
     pub fn new() -> Self {
         Self {
-            key: None,
             given: None,
             api: None,
             known: Shared::default(),
@@ -90,20 +91,10 @@ impl SliteDriver {
     /// A driver that asks `api`, whatever `initialize` is given.
     pub fn with_api(api: Arc<dyn Api>) -> Self {
         Self {
-            key: None,
             given: Some(api),
             api: None,
             known: Shared::default(),
             workspace: None,
-        }
-    }
-
-    /// Use a key supplied by the host's credential store, without putting
-    /// it in the settings or the environment.
-    pub fn with_api_key(key: String) -> Self {
-        Self {
-            key: Some(key),
-            ..Self::new()
         }
     }
 
@@ -195,9 +186,7 @@ impl Driver for SliteDriver {
         settings: Value,
         notifier: Notifier,
     ) -> Result<InitializeResult, DriverError> {
-        let settings = serde_json::from_value::<Option<Settings>>(settings)
-            .map_err(|error| DriverError::failed(format!("the mount's settings: {error}")))?
-            .unwrap_or_default();
+        let settings = parse(settings)?;
         // Kept only once Slite accepts it, so an initialize tried again after
         // a refusal reads the key afresh.
         let api: Arc<dyn Api> = match &self.given {
@@ -207,14 +196,7 @@ impl Driver for SliteDriver {
                     .api_url
                     .clone()
                     .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
-                let key = if settings.api_key_command.is_empty() {
-                    match &self.key {
-                        Some(key) => key.clone(),
-                        None => api_key(&settings)?,
-                    }
-                } else {
-                    api_key(&settings)?
-                };
+                let key = api_key(&settings, std::env::var("SLITE_API_KEY").ok())?;
                 Arc::new(HttpApi::new(base, key))
             }
         };
@@ -363,7 +345,27 @@ fn refusal(error: ApiError) -> DriverError {
     }
 }
 
-fn api_key(settings: &Settings) -> Result<String, DriverError> {
+fn parse(settings: Value) -> Result<Settings, DriverError> {
+    // serde's own words repeat the value that did not fit, which may be a key.
+    serde_json::from_value::<Option<Settings>>(settings)
+        .map(Option::unwrap_or_default)
+        .map_err(|_| {
+            DriverError::failed(
+                "the mount's settings are not what the Slite driver takes: apiKeyCommand is a \
+                 list of strings, apiKey and apiUrl are strings, and pollSeconds is a whole number",
+            )
+        })
+}
+
+/// The key to sign in with. A command that fails or prints nothing is an
+/// error rather than passed over: the reader who set one would otherwise be
+/// signed in as somebody else without a word.
+fn api_key(settings: &Settings, environment: Option<String>) -> Result<String, DriverError> {
+    let given = |key: Option<&str>| {
+        key.map(str::trim)
+            .filter(|key| !key.is_empty())
+            .map(String::from)
+    };
     let key = if let Some((program, args)) = settings.api_key_command.split_first() {
         let output = std::process::Command::new(program)
             .args(args)
@@ -380,17 +382,16 @@ fn api_key(settings: &Settings) -> Result<String, DriverError> {
                 String::from_utf8_lossy(&output.stderr).trim()
             )));
         }
-        String::from_utf8_lossy(&output.stdout).trim().to_string()
+        given(Some(&String::from_utf8_lossy(&output.stdout)))
     } else {
-        std::env::var("SLITE_API_KEY").unwrap_or_default()
+        given(settings.api_key.as_deref()).or_else(|| given(environment.as_deref()))
     };
-    if key.is_empty() {
-        return Err(DriverError::sign_in_required(
-            "no Slite API key: make one under Settings > API in Slite, and give this mount \
-             settings.apiKeyCommand, a command that prints it, or set SLITE_API_KEY",
-        ));
-    }
-    Ok(key)
+    key.ok_or_else(|| {
+        DriverError::sign_in_required(
+            "no Slite API key: make one under Settings > API in Slite and save it in Arto's \
+             preferences, or give this mount settings.apiKeyCommand, a command that prints it",
+        )
+    })
 }
 
 /// Every hit of the search `query` (the rest of a `/search-notes` query),
@@ -524,6 +525,7 @@ fn changed_keys(hit: &Hit, known: &mut Known) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::model::Parent;
+    use serde_json::json;
 
     fn hit(id: &str, parents: &[&str]) -> Hit {
         Hit {
@@ -538,6 +540,89 @@ mod tests {
                 .collect(),
             ..Hit::default()
         }
+    }
+
+    fn prints(text: &str) -> Vec<String> {
+        let echo: &[&str] = if cfg!(windows) {
+            &["cmd", "/c", "echo"]
+        } else {
+            &["echo"]
+        };
+        echo.iter().chain([&text]).map(|&s| s.into()).collect()
+    }
+
+    fn key_from(settings: Value, environment: Option<&str>) -> Result<String, DriverError> {
+        api_key(&parse(settings)?, environment.map(Into::into))
+    }
+
+    #[test]
+    fn the_key_comes_from_the_command_then_the_setting_then_the_environment() {
+        let command = prints("from-command");
+        for (settings, environment, expected) in [
+            (
+                json!({"apiKeyCommand": command, "apiKey": "from-setting"}),
+                Some("from-environment"),
+                "from-command",
+            ),
+            (
+                json!({"apiKey": "from-setting"}),
+                Some("from-environment"),
+                "from-setting",
+            ),
+            (json!({}), Some("from-environment"), "from-environment"),
+            (Value::Null, Some("from-environment"), "from-environment"),
+        ] {
+            assert_eq!(key_from(settings, environment).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn a_blank_key_setting_is_no_key() {
+        for blank in [json!(null), json!(""), json!(" \n")] {
+            let settings = json!({"apiKey": blank});
+            assert_eq!(key_from(settings, Some("env")).unwrap(), "env");
+        }
+    }
+
+    #[test]
+    fn white_space_around_a_key_is_not_part_of_it() {
+        assert_eq!(key_from(json!({"apiKey": " key\n"}), None).unwrap(), "key");
+        assert_eq!(key_from(json!({}), Some("key\n")).unwrap(), "key");
+    }
+
+    #[test]
+    fn a_command_that_gives_no_key_is_not_passed_over_for_another_key() {
+        for command in [prints(""), vec!["no-such-program-here".into()]] {
+            let settings = json!({"apiKeyCommand": command, "apiKey": "from-setting"});
+            assert!(key_from(settings, Some("env")).is_err());
+        }
+    }
+
+    #[test]
+    fn without_a_key_the_reader_is_asked_to_sign_in() {
+        let error = key_from(json!({}), None).unwrap_err();
+        assert_eq!(error.code, arto_driver::SIGN_IN_REQUIRED);
+    }
+
+    #[test]
+    fn settings_that_do_not_fit_are_refused_without_repeating_a_key_in_them() {
+        for settings in [
+            json!("sk-secret"),
+            json!({"apiKeyCommand": "sk-secret"}),
+            json!({"apiKey": {"sk-secret": "sk-secret"}}),
+            json!({"apiKey": ["sk-secret"]}),
+            json!({"pollSeconds": "sk-secret"}),
+        ] {
+            let error = key_from(settings, None).unwrap_err();
+            assert!(!error.message.contains("sk-secret"), "{}", error.message);
+        }
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_sent_is_not_repeated_in_the_error() {
+        let api = HttpApi::new("http://localhost:0", "sk-secret\nsk-secret");
+        let error = api.get("/me").unwrap_err().to_string();
+        assert!(!error.contains("sk-secret"), "{error}");
     }
 
     #[test]

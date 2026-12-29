@@ -46,3 +46,8 @@ ureq = "3.6.1"
 
 [dev-dependencies]
 indoc = "2.0.9"
+
+# It opens a port, so it runs only when named (`just e2e`).
+[[test]]
+name = "executable"
+test = false

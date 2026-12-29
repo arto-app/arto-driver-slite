@@ -18,6 +18,7 @@ fmt-check:
 # Lint with every warning as an error.
 lint:
     cargo clippy --locked --workspace --all-targets -- -D warnings
+    cargo clippy --locked --test executable -- -D warnings
 
 # Run the tests that stay inside their own process.
 test:

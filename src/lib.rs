@@ -6,8 +6,8 @@
 //! was last edited, the columns of a collection's row — and its links to
 //! other notes lead to those notes inside Arto.
 //!
-//! It signs in with an API key from Slite's Settings > API, printed by the
-//! mount's `apiKeyCommand` or read from `SLITE_API_KEY`.
+//! It signs in with an API key from Slite's Settings > API: what the mount's
+//! `apiKeyCommand` prints, else its `apiKey`, else `SLITE_API_KEY`.
 
 mod api;
 mod driver;
