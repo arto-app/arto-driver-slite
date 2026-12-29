@@ -592,7 +592,12 @@ mod tests {
 
     #[test]
     fn a_command_that_gives_no_key_is_not_passed_over_for_another_key() {
-        for command in [prints(""), vec!["no-such-program-here".into()]] {
+        let prints_nothing: &[&str] = if cfg!(windows) {
+            &["cmd", "/c", "rem"]
+        } else {
+            &["true"]
+        };
+        for command in [prints_nothing, &["no-such-program-here"]] {
             let settings = json!({"apiKeyCommand": command, "apiKey": "from-setting"});
             assert!(key_from(settings, Some("env")).is_err());
         }
