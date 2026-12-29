@@ -1,6 +1,8 @@
 # Nix flake inputs are not covered by Dependabot.
 version: 2
 updates:
+  # Not grouped: a group fails with "No Cargo.toml!" where the workspace root is
+  # a package too (dependabot/dependabot-core#17352).
   - package-ecosystem: cargo
     directory: /
     schedule:
@@ -10,9 +12,6 @@ updates:
       default-days: 7
     commit-message:
       prefix: deps
-    groups:
-      cargo-minor-and-patch:
-        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
