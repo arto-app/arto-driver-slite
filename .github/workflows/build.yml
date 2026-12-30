@@ -54,6 +54,9 @@ jobs:
         run: |
           executable=(dist/arto-driver-slite-"$TARGET"*)
           "./${executable[0]}" --help
+          answer="$("./${executable[0]}" --version)"
+          echo "$answer"
+          [ "$answer" = "arto-driver-slite ${VERSION#v}" ]
       - uses: actions/upload-artifact@v7
         with:
           name: executable-${{ matrix.target }}
