@@ -5,11 +5,10 @@ never writes to the workspace.
 
 ## Adding a workspace
 
-Adding extensions from Arto's preferences is **not in a released version of
-Arto yet**. In the version that brings it, enter `arto-app/arto-driver-slite`
-where Preferences asks for an extension, then add a Slite connection and save
-an API key made under Settings > API in Slite. Arto keeps the key in the
-system's credential store.
+Arto v0.51.0 or later is needed; Arto up to v0.50.2 includes a Slite driver of
+its own. Enter `arto-app/arto-driver-slite` where Preferences asks for an
+extension, then add a Slite connection and save an API key made under Settings >
+API in Slite. Arto keeps the key in the system's credential store.
 
 The connection can also be written in Arto's `config.json`:
 

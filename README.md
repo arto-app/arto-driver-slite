@@ -11,8 +11,7 @@ in Slite is ever changed.
 ## Install
 
 > [!NOTE]
-> The version of Arto that can add extensions is not released yet, and neither
-> is the first version of this one. Until then, Arto includes its own
+> Extensions need Arto v0.51.0 or later. Arto up to v0.50.2 includes its own
 > Slite driver and needs nothing from here.
 
 1. In Slite, create a key under Settings > API.
