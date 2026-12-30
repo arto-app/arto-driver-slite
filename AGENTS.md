@@ -54,6 +54,7 @@ do not speak.
 | --- | --- |
 | `src/` | the driver: Slite's API, the tree, notes as Markdown |
 | `tests/workspace.rs` | the driver asked through Arto's client, over a workspace kept in memory |
+| `tests/options.rs` | what the executable answers to `--version` and `--help` |
 | `tests/executable.rs` | the executable against a fake Slite on a local port (`just e2e`) |
 | `xtask/` | writes `arto-extension.json` for a release |
 | `scripts/` | what the release workflow and `just ci` both run |

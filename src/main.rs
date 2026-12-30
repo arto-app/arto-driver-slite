@@ -4,17 +4,21 @@ use arto_driver_slite::SliteDriver;
 use std::io::BufReader;
 
 fn main() {
-    if std::env::args()
-        .nth(1)
-        .is_some_and(|arg| arg == "--help" || arg == "-h")
-    {
-        println!(
-            "arto-driver-slite: brings a Slite workspace into Arto.\n\n\
-             Arto starts it for a mount and talks to it over standard input and output;\n\
-             it is not run by hand. Add arto-app/arto-driver-slite as an extension in\n\
-             Arto's preferences."
-        );
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("--help" | "-h") => {
+            println!(
+                "arto-driver-slite: brings a Slite workspace into Arto.\n\n\
+                 Arto starts it for a mount and talks to it over standard input and output;\n\
+                 it is not run by hand. Add arto-app/arto-driver-slite as an extension in\n\
+                 Arto's preferences."
+            );
+            return;
+        }
+        Some("--version" | "-V") => {
+            println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        _ => {}
     }
     // Standard output carries the protocol, so the log goes to standard
     // error, which Arto keeps.
